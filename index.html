@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Квест: Станция «Музыкальная» (кабинет мастеров)</title>
+    <title>Квест: Станция «Музыкальная» (кабинет мастеров) — рандомные варианты</title>
     <style>
         * {
             box-sizing: border-box;
@@ -191,10 +191,6 @@
                 font-size: 1rem;
             }
         }
-        .music-note {
-            font-size: 1.2rem;
-            margin-right: 6px;
-        }
     </style>
 </head>
 <body>
@@ -206,15 +202,14 @@
     <div id="quizDynamicArea">
         <!-- динамическая загрузка вопросов / результатов -->
     </div>
-    <footer>🎶 Станция «Музыкальная» — определи физическое явление. Каждый ответ — сразу балл и переход ➡️</footer>
+    <footer>🎶 Станция «Музыкальная» — определи физическое явление. Каждый ответ — сразу балл и переход ➡️ Варианты в случайном порядке</footer>
 </div>
 
 <script>
-    // ---------- ДАННЫЕ ВОПРОСОВ (Музыкальная станция) ----------
-    // Вопросы с песнями и правильным физическим явлением (строго по условию)
-    const QUESTIONS_DATA = [
+    // ---------- ОСНОВНЫЕ ДАННЫЕ ВОПРОСОВ (правильные ответы неизменны) ----------
+    const RAW_QUESTIONS = [
         {
-            text: "🎤 Песенка «Утро начинается…» (известная мелодия из передачи «Утренняя гимнастика» / «Утро начинается с зарядки»). О каком физическом явлении идёт речь?",
+            text: "🎤 Песенка «Утро начинается…» (известная мелодия из передачи «Утренняя гимнастика»). О каком физическом явлении идёт речь?",
             correct: "вращение Земли вокруг своей оси",
             options: [
                 "вращение Земли вокруг своей оси",
@@ -275,22 +270,44 @@
         }
     ];
 
-    // Состояние теста
-    let currentIndex = 0;            
-    let userAnswers = new Array(QUESTIONS_DATA.length).fill(null);
-    let score = 0;                   
-    let testActive = true;           
+    // Функция перемешивания массива (Fisher-Yates)
+    function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    // Создаём копию вопросов с перемешанными вариантами ответов
+    function buildShuffledQuestions() {
+        return RAW_QUESTIONS.map(q => {
+            const shuffledOpts = shuffleArray([...q.options]);
+            return {
+                text: q.text,
+                correct: q.correct,
+                options: shuffledOpts
+            };
+        });
+    }
+
+    // Инициализируем переменные
+    let QUESTIONS = buildShuffledQuestions();
+    let TOTAL_QS = QUESTIONS.length;
+    let currentIndex = 0;
+    let userAnswers = new Array(TOTAL_QS).fill(null);
+    let score = 0;
+    let testActive = true;
     let timerSeconds = 300;          // 5 минут
     let timerInterval = null;
-    let questionLocked = false;      
-    let isFinished = false;           
+    let questionLocked = false;
+    let isFinished = false;
 
     const quizDynamic = document.getElementById('quizDynamicArea');
     const scoreSpan = document.getElementById('scoreValue');
     const totalSpan = document.getElementById('totalQuestionsSpan');
     const timerDisplay = document.getElementById('timerDisplay');
-    const totalQuestions = QUESTIONS_DATA.length;
-    totalSpan.textContent = totalQuestions;
+    totalSpan.textContent = TOTAL_QS;
 
     function updateScoreUI() {
         scoreSpan.textContent = score;
@@ -310,9 +327,9 @@
     function handleAnswer(selectedAnswer) {
         if (!testActive || isFinished) return;
         if (questionLocked) return;
-        if (currentIndex >= totalQuestions) return;
+        if (currentIndex >= TOTAL_QS) return;
 
-        const currentQ = QUESTIONS_DATA[currentIndex];
+        const currentQ = QUESTIONS[currentIndex];
         const isCorrect = (selectedAnswer === currentQ.correct);
         
         if (isCorrect) {
@@ -326,17 +343,15 @@
         };
         
         questionLocked = true;
-        renderCurrentQuestion();  // показываем заблокированные кнопки и сообщение
+        renderCurrentQuestion();
         
-        // Автоматический переход к следующему вопросу через небольшую задержку
         setTimeout(() => {
             if (!testActive || isFinished) return;
-            if (currentIndex + 1 < totalQuestions) {
+            if (currentIndex + 1 < TOTAL_QS) {
                 currentIndex++;
                 questionLocked = false;
                 renderCurrentQuestion();
             } else {
-                // последний вопрос, тест завершён
                 finishTest(false);
             }
         }, 700);
@@ -348,19 +363,20 @@
             finishTest(true);
             return;
         }
-        if (currentIndex >= totalQuestions) {
+        if (currentIndex >= TOTAL_QS) {
             finishTest(false);
             return;
         }
-        
-        const q = QUESTIONS_DATA[currentIndex];
+
+        const q = QUESTIONS[currentIndex];
         let optionsHtml = '';
         for (let opt of q.options) {
             const disabledAttr = questionLocked ? 'disabled' : '';
-            optionsHtml += `<button class="option-btn" data-answer="${escapeHtml(opt)}" ${disabledAttr}>🎵 ${escapeHtml(opt)}</button>`;
+            const escapedOpt = opt.replace(/['"]/g, '&quot;');
+            optionsHtml += `<button class="option-btn" data-answer="${escapedOpt}" ${disabledAttr}>🎵 ${escapeHtml(opt)}</button>`;
         }
         
-        const messageBlock = questionLocked 
+        const messageHtml = questionLocked 
             ? '<div class="message">✅ Ответ засчитан! Переход к следующему вопросу...</div>' 
             : '<div class="message">🎧 Выберите одно физическое явление — балл начисляется сразу, изменить ответ нельзя.</div>';
         
@@ -370,7 +386,7 @@
                 <div class="options-list" id="optionsContainer">
                     ${optionsHtml}
                 </div>
-                ${messageBlock}
+                ${messageHtml}
             </div>
         `;
         quizDynamic.innerHTML = html;
@@ -393,17 +409,20 @@
         testActive = false;
         isFinished = true;
         
-        const percent = Math.round((score / totalQuestions) * 100);
         let messageText = '';
-        if (score === totalQuestions) messageText = '🎼 Идеальный слух на физику! Вы — настоящий мастер! 🎶';
-        else if (score >= totalQuestions/2) messageText = '🎤 Неплохо! Переслушайте хиты и повторите физические явления.';
-        else messageText = '🎧 Попробуйте ещё раз, внимательно вслушиваясь в песни!';
+        if (score === TOTAL_QS) {
+            messageText = '🎼 Идеальный слух на физику! Вы — настоящий мастер! 🎶';
+        } else if (score >= TOTAL_QS/2) {
+            messageText = '🎤 Неплохо! Переслушайте хиты и повторите физические явления.';
+        } else {
+            messageText = '🎧 Попробуйте ещё раз, внимательно вслушиваясь в песни!';
+        }
         
         const resultHtml = `
             <div class="result-screen">
                 <div class="result-box">
                     <h2>🎵 Тест завершён 🎵</h2>
-                    <div class="final-score">${score} / ${totalQuestions}</div>
+                    <div class="final-score">${score} / ${TOTAL_QS}</div>
                     <p style="font-size:1.2rem">${messageText}</p>
                     <button class="restart-btn" id="restartTestBtn">🔄 Пройти станцию заново</button>
                     <div style="margin-top: 20px; font-size:0.9rem;">🎶 Музыка и физика — гармония науки!</div>
@@ -419,13 +438,17 @@
 
     function resetFullTest() {
         if (timerInterval) clearInterval(timerInterval);
+        // Заново перемешиваем варианты ответов
+        QUESTIONS = buildShuffledQuestions();
+        TOTAL_QS = QUESTIONS.length;
         currentIndex = 0;
-        userAnswers = new Array(QUESTIONS_DATA.length).fill(null);
+        userAnswers = new Array(TOTAL_QS).fill(null);
         score = 0;
         testActive = true;
         timerSeconds = 300;
         questionLocked = false;
         isFinished = false;
+        totalSpan.textContent = TOTAL_QS;
         updateScoreUI();
         updateTimerDisplay();
         startTimer();
@@ -460,21 +483,17 @@
             } else {
                 timerSeconds--;
                 updateTimerDisplay();
-                if (!testActive && !isFinished) {
-                    if (timerInterval) clearInterval(timerInterval);
-                }
             }
         }, 1000);
     }
 
     function escapeHtml(str) {
+        if (!str) return '';
         return str.replace(/[&<>]/g, function(m) {
             if (m === '&') return '&amp;';
             if (m === '<') return '&lt;';
             if (m === '>') return '&gt;';
             return m;
-        }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
-            return c;
         });
     }
 
